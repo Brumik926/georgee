@@ -14,9 +14,6 @@ import { triggerHaptic } from "@/lib/haptics";
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto min-h-screen w-full max-w-[430px] bg-background text-foreground pb-24 font-sans relative">
-      <div className="flex justify-end px-4 pt-2">
-        
-      </div>
       {children}
     </div>
   );
