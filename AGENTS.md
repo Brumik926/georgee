@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 - Transaction detail colors use dedicated semantic tokens with light-mode aliases so its reference styling does not change other screens.
 - AppShell starts directly with page content, and document overscroll is disabled so mobile pull gestures do not expose a strip above full-bleed headers.
+- Biometric enrollment runs directly from a user gesture without an awaited capability probe; negative platform checks must not silently disable enrollment or removal, and credential verification remains required.
 - Android TWA releases open the published site and must have their signing certificate listed in Digital Asset Links; retain earlier fingerprints so old installations remain associated. Keep signing credentials only in private artifact metadata, never in source.
 - FIT monthly totals and category breakdowns use the pure budget-summary selector with a local-calendar month; recurring category limits remain in the existing bank store so browsing history does not modify account data.
 - Keep login and password recovery on the public auth route; the protected layout validates the user and renders Outlet so successful login exposes child screens instead of a second login form.

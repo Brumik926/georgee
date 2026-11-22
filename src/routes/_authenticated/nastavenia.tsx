@@ -17,6 +17,7 @@ import {
   ExternalLink
 } from "lucide-react";
 import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { resetStore, saveProfile, useBank } from "@/lib/bank-store";
@@ -29,8 +30,8 @@ import {
   clearUnlocked,
   disableBiometric,
   enableBiometric,
+  biometricErrorMessage,
   isBiometricEnabled,
-  isBiometricSupported,
 } from "@/lib/biometric";
 
 export const Route = createFileRoute("/_authenticated/nastavenia")({
@@ -77,9 +78,9 @@ function Nastavenia() {
 
   // Biometria
   const [userId, setUserId] = useState<string | null>(null);
-  const [bioSupported, setBioSupported] = useState(false);
   const [bioUnlockOn, setBioUnlockOn] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -91,15 +92,10 @@ function Nastavenia() {
         if (!active) return;
         setUserId(uid);
 
-        const supported = await isBiometricSupported();
-        if (!active) return;
-        setBioSupported(supported);
-
         if (uid) setBioUnlockOn(isBiometricEnabled(uid));
       } catch (error) {
         console.error("Načítanie nastavenia biometrie zlyhalo:", error);
         if (active) {
-          setBioSupported(false);
           toast.error("Nastavenie biometrie sa nepodarilo načítať.");
         }
       }
@@ -112,6 +108,7 @@ function Nastavenia() {
   async function toggleBioUnlock() {
     if (!userId || bioBusy) return;
     setBioBusy(true);
+    setBioError(null);
     try {
       if (bioUnlockOn) {
         disableBiometric(userId);
@@ -125,7 +122,9 @@ function Nastavenia() {
       }
     } catch (error) {
       console.error("Zmena nastavenia biometrie zlyhala:", error);
-      toast.error("Nastavenie biometrie sa nepodarilo zmeniť.");
+      const message = biometricErrorMessage(error);
+      setBioError(message);
+      toast.error(message);
     } finally {
       setBioBusy(false);
     }
@@ -318,22 +317,15 @@ function Nastavenia() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={bioUnlockOn}
+              <Switch
+                checked={bioUnlockOn}
                 aria-label="Odomknutie biometriou"
-                onClick={toggleBioUnlock}
-                disabled={bioBusy || !userId || !bioSupported}
-                className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                  bioUnlockOn ? "bg-primary" : "bg-surface-2"
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  bioUnlockOn ? "translate-x-5" : "translate-x-0"
-                }`} />
-              </button>
+                aria-describedby={bioError ? "biometric-error" : undefined}
+                onCheckedChange={() => { void toggleBioUnlock(); }}
+                disabled={bioBusy || !userId}
+              />
             </div>
+            {bioError ? <p id="biometric-error" role="alert" className="px-4 py-3 text-sm text-destructive">{bioError}</p> : null}
 
 
 

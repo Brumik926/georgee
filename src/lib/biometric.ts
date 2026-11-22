@@ -73,6 +73,14 @@ export function clearUnlocked(userId?: string) {
 }
 
 export async function enableBiometric(userId: string, label: string): Promise<void> {
+  if (!window.isSecureContext) {
+    throw new Error("Odomknutie vyžaduje zabezpečenú adresu HTTPS. Otvorte publikovanú aplikáciu.");
+  }
+  if (!window.PublicKeyCredential || !navigator.credentials?.create) {
+    throw new Error("Toto prostredie nepodporuje odomknutie zariadením. Skúste aplikáciu otvoriť v Safari a aktualizovať iOS.");
+  }
+  // Invoke directly from the switch gesture; an awaited support probe can
+  // lose Safari's user activation, and a negative probe is not definitive.
   const credential = (await navigator.credentials.create({
     publicKey: {
       challenge: randomChallenge(),
@@ -99,6 +107,25 @@ export async function enableBiometric(userId: string, label: string): Promise<vo
   if (!credential) throw new Error("Zariadenie nepotvrdilo biometriu.");
   window.localStorage.setItem(KEY_PREFIX + userId, toB64(credential.rawId));
   markUnlocked(userId);
+}
+
+export function biometricErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.name === "NotAllowedError") {
+      return "Overenie bolo zrušené alebo vypršalo. Skontrolujte nastavenie Face ID, kód zariadenia a prístupové kľúče v iPhone a skúste to znova.";
+    }
+    if (error.name === "SecurityError") {
+      return "iPhone nepovolil overenie na tejto adrese. Skúste publikovanú aplikáciu priamo v Safari, nie v náhľade.";
+    }
+    if (error.name === "NotSupportedError") {
+      return "iPhone v tomto prostredí nepodporuje požadované overenie. Aktualizujte iOS a skúste aplikáciu v Safari.";
+    }
+    if (error.name === "InvalidStateError") {
+      return "Overenie už na zariadení existuje alebo práve prebieha. Zatvorte overovací dialóg a skúste to znova.";
+    }
+    return error.message;
+  }
+  return "Nastavenie biometrie sa nepodarilo zmeniť. Skúste to znova.";
 }
 
 export function disableBiometric(userId: string) {
