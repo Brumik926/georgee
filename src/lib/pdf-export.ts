@@ -90,10 +90,8 @@ export async function exportStatement(s: BankState, txns: Txn[]) {
     
     y += 8;
   }
-
   saveDoc(doc, `Vypis_Uctu_${new Date().getTime()}.pdf`);
 }
-
 
 export async function exportReceipt(s: BankState, t: Txn) {
   const doc = await createBaseDoc();
@@ -102,93 +100,76 @@ export async function exportReceipt(s: BankState, t: Txn) {
   const left = 15;
   const right = pageWidth - 15;
   const contentWidth = right - left;
-
   const date = new Date(t.date).toLocaleDateString("sk-SK");
-  const amount =
-    (t.type === "in" ? "+" : "−") + formatEur(t.amount);
+  const amount = (t.type === "in" ? "+" : "−") + formatEur(t.amount);
 
   const line = (y: number) => {
-    doc.setDrawColor(205, 208, 212);
-    doc.setLineWidth(0.25);
+    doc.setDrawColor(218, 222, 229);
+    doc.setLineWidth(0.2);
     doc.line(left, y, right, y);
   };
 
-  const row = (
-    label: string,
-    value: string,
-    y: number
-  ) => {
+  const row = (label: string, value: string, y: number) => {
+    doc.setFontSize(9.5);
+    doc.setTextColor(110, 115, 125);
+    doc.text(label, left, y);
+
     doc.setFontSize(10);
-    doc.setTextColor(45, 45, 45);
-    doc.text(label, left + 2, y);
-
-    doc.setTextColor(20, 20, 20);
-
-    const valueLines = doc.splitTextToSize(
-      value,
-      contentWidth * 0.58
-    );
-
+    doc.setTextColor(25, 30, 35);
+    const valueLines = doc.splitTextToSize(value || "—", contentWidth * 0.58);
     doc.text(valueLines, left + 65, y);
 
-    const rowHeight = Math.max(11, valueLines.length * 5);
-    line(y + 7 + (valueLines.length - 1) * 5);
-
+    const rowHeight = Math.max(9, valueLines.length * 5 + 3);
+    line(y + 4 + (valueLines.length - 1) * 5);
     return y + rowHeight;
   };
 
-  // Hlavička: logo Slovenská sporiteľňa vľavo, symbol George vpravo
+  // Načítanie log
   const [slsp, george] = await Promise.all([loadImage(slspLogo.url), loadImage(georgeLogo.url)]);
-  if (slsp) doc.addImage(slsp, "PNG", left, 10, 44, 13.5);
+  if (slsp) doc.addImage(slsp, "PNG", left, 12, 42, 13);
   else {
-    doc.setFontSize(19);
-    doc.setTextColor(20, 35, 65);
-    doc.text("Slovenská sporiteľňa", left, 19);
+    doc.setFontSize(18);
+    doc.setTextColor(0, 51, 153);
+    doc.text("Slovenská sporiteľňa", left, 20);
   }
-  if (george) doc.addImage(george, "PNG", right - 11, 10, 11, 13.2);
+  if (george) doc.addImage(george, "PNG", right - 12, 12, 12, 12);
 
-  // Hlavička podľa vzoru: meno príjemcu a hneď pod ním názov platby so sumou
+  // Hlavička potvrdenia
   const recipient = t.type === "in" ? s.owner : t.counterparty;
+  doc.setFontSize(14);
+  doc.setTextColor(20, 25, 30);
+  doc.text(recipient || "—", left, 38);
 
-  doc.setFontSize(15);
-  doc.setTextColor(25, 25, 25);
-  doc.text(recipient || "—", left, 47);
+  doc.setFontSize(9.5);
+  doc.setTextColor(100, 105, 115);
+  doc.text("Potvrdenie o úhrade / George", left, 45);
 
-  doc.setFontSize(10.5);
-  doc.setTextColor(45, 45, 45);
-  doc.text("Platobný príkaz na úhradu / FIT 2.0 (EB)", left, 55);
+  doc.setFontSize(16);
+  doc.setTextColor(t.type === "in" ? 0 : 20, t.type === "in" ? 130 : 20, t.type === "in" ? 70 : 20);
+  doc.text(amount, right, 45, { align: "right" });
 
-  doc.setFontSize(17);
-  doc.setTextColor(
-    t.type === "in" ? 0 : 35,
-    t.type === "in" ? 125 : 35,
-    t.type === "in" ? 65 : 35
-  );
+  line(52);
 
-  doc.text(amount, right, 55, { align: "right" });
-
-  line(62);
-
-  // Bankové údaje
-  let y = 72;
-
-  y = row("IBAN", s.iban, y);
-  y = row("Partner", t.counterparty, y);
-  if (t.iban) y = row("IBAN", t.iban, y);
-  y = row("Popis transakcie", t.category, y);
+  // Bankové dáta a detaily transakcie
+  let y = 62;
+  y = row("Meno / Názov účtu", s.owner, y);
+  y = row("IBAN / Číslo účtu", s.iban, y);
+  y = row("Príjemca / Partner", t.counterparty, y);
+  if (t.iban) {
+    y = row("IBAN príjemcu", t.iban, y);
+  }
+  y = row("Suma", formatEur(t.amount) + " EUR", y);
   y = row("Dátum splatnosti", date, y);
   y = row("Dátum valuty", date, y);
+  y = row("Popis / Správa pre prijímateľa", t.category || "Platba", y);
 
-  // Dátum vyhotovenia
-  y += 12;
-
-  doc.setFontSize(9);
-  doc.setTextColor(90, 90, 90);
-  doc.text(
-    `Platba bola zaučtovaná: ${new Date().toLocaleDateString("sk-SK")}`,
-    left,
-    y
-  );
+  // Pätička a informácie o vyhotovení
+  y += 8;
+  doc.setFontSize(8.5);
+  doc.setTextColor(120, 125, 135);
+  doc.text(`Dokument bol vyhotovený elektronicky a je platný bez podpisu.`, left, y);
+  y += 5;
+  doc.text(`Dátum vyhotovenia: ${new Date().toLocaleDateString("sk-SK")} ${new Date().toLocaleTimeString("sk-SK")}`, left, y);
 
   saveDoc(doc, `Potvrdenie_${t.id}.pdf`);
 }
