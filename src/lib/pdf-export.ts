@@ -2,8 +2,8 @@ import { jsPDF } from "jspdf";
 import type { BankState, Txn } from "@/lib/bank-store";
 import { formatEur } from "@/lib/bank-store";
 import fontUrl from "@/assets/DejaVuSans.ttf?url";
-// import slspLogo from "@/assets/slsp-logo.png.asset.json";
-// import georgeLogo from "@/assets/george-logo.png.asset.json";
+import slspLogo from "@/assets/slsp-logo.png.asset.json";
+import georgeLogo from "@/assets/george-logo.png.asset.json";
 
 async function loadImage(url: string): Promise<string | null> {
   try {
@@ -125,7 +125,7 @@ export async function exportReceipt(s: BankState, t: Txn) {
   };
 
   // Načítanie log
-  const [slsp, george] = [null, null];
+  const [slsp, george] = await Promise.all([loadImage(slspLogo.url), loadImage(georgeLogo.url)]);
   if (slsp) doc.addImage(slsp, "PNG", left, 12, 42, 13);
   else {
     doc.setFontSize(18);
