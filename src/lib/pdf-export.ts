@@ -19,7 +19,6 @@ async function loadImage(url: string): Promise<string | null> {
   }
 }
 
-// Helper na prevod fontu na base64
 async function getFontData() {
   const res = await fetch(fontUrl);
   const buf = await res.arrayBuffer();
@@ -55,7 +54,6 @@ function saveDoc(doc: jsPDF, filename: string) {
 export async function exportStatement(s: BankState, txns: Txn[]) {
   const doc = await createBaseDoc();
   
-  // Hlavička
   doc.setFontSize(18);
   doc.setTextColor(0, 51, 153);
   doc.text("George - Výpis z účtu", 15, 20);
@@ -65,8 +63,7 @@ export async function exportStatement(s: BankState, txns: Txn[]) {
   doc.text(`Majiteľ: ${s.owner}`, 15, 30);
   doc.text(`IBAN: ${s.iban}`, 15, 36);
   doc.text(`Dátum: ${new Date().toLocaleDateString("sk-SK")}`, 150, 30);
-
-  // Tabuľka
+  
   doc.setDrawColor(200);
   doc.line(15, 42, 195, 42);
   
@@ -75,7 +72,7 @@ export async function exportStatement(s: BankState, txns: Txn[]) {
   doc.text("Popis transakcie", 40, 48);
   doc.text("Suma", 150, 48, { align: "right" });
   doc.line(15, 52, 195, 52);
-
+  
   let y = 60;
   for (const t of txns) {
     if (y > 280) { doc.addPage(); y = 20; }
@@ -95,81 +92,101 @@ export async function exportStatement(s: BankState, txns: Txn[]) {
 
 export async function exportReceipt(s: BankState, t: Txn) {
   const doc = await createBaseDoc();
-
   const pageWidth = doc.internal.pageSize.getWidth();
   const left = 15;
   const right = pageWidth - 15;
   const contentWidth = right - left;
-  const date = new Date(t.date).toLocaleDateString("sk-SK");
-  const amount = (t.type === "in" ? "+" : "−") + formatEur(t.amount);
 
-  const line = (y: number) => {
-    doc.setDrawColor(218, 222, 229);
-    doc.setLineWidth(0.2);
-    doc.line(left, y, right, y);
-  };
-
-  const row = (label: string, value: string, y: number) => {
-    doc.setFontSize(9.5);
-    doc.setTextColor(110, 115, 125);
-    doc.text(label, left, y);
-
-    doc.setFontSize(10);
-    doc.setTextColor(25, 30, 35);
-    const valueLines = doc.splitTextToSize(value || "—", contentWidth * 0.58);
-    doc.text(valueLines, left + 65, y);
-
-    const rowHeight = Math.max(9, valueLines.length * 5 + 3);
-    line(y + 4 + (valueLines.length - 1) * 5);
-    return y + rowHeight;
-  };
+  const dateObj = new Date(t.date);
+  const dateStr = dateObj.toLocaleDateString("sk-SK");
+  const timeStr = dateObj.toLocaleTimeString("sk-SK");
+  const dateTimeStr = `${dateStr} ${timeStr}`;
+  const amountStr = (t.type === "in" ? "+" : "-") + formatEur(t.amount) + " EUR";
 
   // Načítanie log
   const [slsp, george] = await Promise.all([loadImage(slspLogo.url), loadImage(georgeLogo.url)]);
-  if (slsp) doc.addImage(slsp, "PNG", left, 12, 42, 13);
-  else {
-    doc.setFontSize(18);
+  if (slsp) {
+    doc.addImage(slsp, "PNG", left, 12, 38, 11);
+  } else {
+    doc.setFontSize(16);
     doc.setTextColor(0, 51, 153);
-    doc.text("Slovenská sporiteľňa", left, 20);
+    doc.setFont("DejaVu", "bold");
+    doc.text("SLOVENSKÁ", left, 18);
+    doc.setFontSize(8);
+    doc.text("sporiteľňa", left, 22);
+    doc.setFont("DejaVu", "normal");
   }
-  if (george) doc.addImage(george, "PNG", right - 12, 12, 12, 12);
 
-  // Hlavička potvrdenia
-  const recipient = t.type === "in" ? s.owner : t.counterparty;
-  doc.setFontSize(14);
+  // Hlavička transakcie podla vzoru (Partner / Náhľad vpravo hore suma)
+  doc.setFontSize(13);
+  doc.setFont("DejaVu", "bold");
   doc.setTextColor(20, 25, 30);
-  doc.text(recipient || "—", left, 38);
+  doc.text(t.counterparty || "Neznámy partner", left, 32);
 
-  doc.setFontSize(9.5);
+  doc.setFontSize(10);
+  doc.setFont("DejaVu", "normal");
   doc.setTextColor(100, 105, 115);
-  doc.text("Potvrdenie o úhrade / George", left, 45);
+  const subText = `${s.owner}; ; ${dateStr}`;
+  doc.text(subText, left, 38);
 
-  doc.setFontSize(16);
-  doc.setTextColor(t.type === "in" ? 0 : 20, t.type === "in" ? 130 : 20, t.type === "in" ? 70 : 20);
-  doc.text(amount, right, 45, { align: "right" });
+  // Suma vpravo hore
+  doc.setFontSize(14);
+  doc.setFont("DejaVu", "bold");
+  doc.setTextColor(t.type === "in" ? 0 : 200, t.type === "in" ? 120 : 0, 0);
+  doc.text(amountStr, right, 35, { align: "right" });
 
-  line(52);
+  // Tenká deliaca čiara pod hlavičkou
+  doc.setDrawColor(218, 222, 229);
+  doc.setLineWidth(0.3);
+  doc.line(left, 44, right, 44);
 
-  // Bankové dáta a detaily transakcie
-  let y = 62;
-  y = row("Meno / Názov účtu", s.owner, y);
-  y = row("IBAN / Číslo účtu", s.iban, y);
-  y = row("Príjemca / Partner", t.counterparty, y);
+  // Riadky detailov presne podla vzoru SLSP
+  let y = 52;
+  const rowHeight = 7;
+
+  const addDetailRow = (label: string, value: string) => {
+    doc.setFontSize(9);
+    doc.setFont("DejaVu", "bold");
+    doc.setTextColor(80, 85, 95);
+    doc.text(label, left, y);
+
+    doc.setFont("DejaVu", "normal");
+    doc.setTextColor(20, 25, 30);
+    doc.text(value || "—", left + 55, y);
+
+    y += rowHeight;
+  };
+
+  addDetailRow("IBAN", s.iban || "—");
+  addDetailRow("Partner", t.counterparty || "—");
   if (t.iban) {
-    y = row("IBAN príjemcu", t.iban, y);
+    addDetailRow("IBAN", t.iban);
   }
-  y = row("Suma", formatEur(t.amount) + " EUR", y);
-  y = row("Dátum splatnosti", date, y);
-  y = row("Dátum valuty", date, y);
-  y = row("Popis / Správa pre prijímateľa", t.category || "Platba", y);
+  addDetailRow("Variabilný symbol", t.vs || "—");
+  addDetailRow("Konštantný symbol", "0008");
+  addDetailRow("Popis transakcie", t.type === "in" ? "Prichádzajúca platba" : "Okamžitá platba (electronicky)\nOdoslaná platba");
+  
+  // Ak je viacriadkový popis, prispôsobíme y
+  if (t.type === "out") {
+    y += 4;
+  }
 
-  // Pätička a informácie o vyhotovení
-  y += 8;
+  addDetailRow("Poznámka pre príjemcu", t.note || `${s.owner}; ; ${dateStr}`);
+  addDetailRow("Čas transakcie", dateTimeStr);
+  addDetailRow("Dátum valuty", dateStr);
+
+  // Spodná deliaca čiara
+  y += 4;
+  doc.line(left, y, right, y);
+
+  // Pätička dokumentu
+  y += 10;
   doc.setFontSize(8.5);
-  doc.setTextColor(120, 125, 135);
-  doc.text(`Dokument bol vyhotovený elektronicky a je platný bez podpisu.`, left, y);
-  y += 5;
-  doc.text(`Dátum vyhotovenia: ${new Date().toLocaleDateString("sk-SK")} ${new Date().toLocaleTimeString("sk-SK")}`, left, y);
+  doc.setTextColor(100, 105, 115);
+  doc.text("Platba bola zaúčtovaná.", left, y);
 
-  saveDoc(doc, `Potvrdenie_${t.id}.pdf`);
+  const printDateStr = `${dateStr} ${timeStr}`;
+  doc.text(`Vytlačené dňa: ${printDateStr}`, right, y, { align: "right" });
+
+  saveDoc(doc, `Potvrdenie_${t.id || "platby"}.pdf`);
 }
